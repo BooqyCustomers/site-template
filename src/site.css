@@ -1336,30 +1336,7 @@ html[dir='rtl'] .page-prose a[href^='tel:'] {
   direction: ltr;
 }
 
-/* Kitets knappar: platta, inget sken under och ingen lyft */
-.btn-primary,
-.btn.primary,
-.offer-submit,
-.add-btn,
-.party-btn,
-.bq-btn--primary,
-.checkout-cta .checkout-next,
-.order-mobile-bar,
-[data-bq-glide]::before,
-.btn-primary:hover:not(:disabled),
-.btn.primary:hover:not(:disabled),
-.offer-submit:hover:not(:disabled),
-.add-btn:hover:not(:disabled),
-.party-btn:hover:not(:disabled) {
-  box-shadow: none;
-  transform: none;
-}
-
-[data-bq-glide]::before {
-  transform: none;
-}
-
-.btn-secondary:hover:not(:disabled),
-.btn.ghost:hover:not(:disabled) {
+/* Kitets knappar: ingen förstoring vid hovring (kitet 0.8.2 har inget sken under knapparna) */
+.add-btn:hover:not(:disabled) {
   transform: none;
 }
