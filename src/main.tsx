@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
+import { ScrollToTop } from './shared/ScrollToTop'
 import { SiteProvider, configureSiteKit } from '@bookingsystemadvancedorg/site-kit'
 import archivoUrl from './assets/fonts/archivo.woff2?url'
 import martianUrl from './assets/fonts/martian-mono.woff2?url'
@@ -34,6 +35,7 @@ void ready
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
         <BrowserRouter>
+          <ScrollToTop />
           <Canonical origin={import.meta.env.VITE_CANONICAL_ORIGIN as string | undefined} />
           <SiteProvider>
             <App />
