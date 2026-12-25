@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import viteConfig from '../vite.config'
 
 /** index.html genom byggets HTML-steg, med en påhittad booqy.json. */
-const booqy = vi.hoisted(() => ({ prod: {} as Record<string, string>, image: false }))
+const booqy = vi.hoisted(() => ({ prod: {} as Record<string, string>, image: false, name: 'Kök & Bar' }))
 
 vi.mock('node:fs', async (original) => {
   const real = await original<typeof import('node:fs')>()
@@ -12,7 +12,7 @@ vi.mock('node:fs', async (original) => {
     ...real,
     readFileSync: (path: fs.PathOrFileDescriptor, options?: BufferEncoding) =>
       String(path).endsWith('booqy.json')
-        ? JSON.stringify({ name: 'Kök & Bar', environments: { prod: booqy.prod } })
+        ? JSON.stringify({ name: booqy.name, environments: { prod: booqy.prod } })
         : (real.readFileSync as (...args: unknown[]) => unknown)(path, options),
     existsSync: (path: fs.PathLike) =>
       /\/public\/og\.(jpg|png)$/.test(String(path)) ? booqy.image && String(path).endsWith('.jpg') : real.existsSync(path),
@@ -52,6 +52,16 @@ describe('länkförhandsvisning', () => {
     for (const tag of PREVIEW_TAGS) expect(count(html, `"${tag}"`), tag).toBe(1)
     expect(html).toContain('<meta property="og:url" content="https://example.se/" />')
     expect(html).toContain('<meta property="og:image" content="https://example.se/og.jpg" />')
+  })
+
+  it('tar namnet bokstavligt, även med $ och citattecken', () => {
+    booqy.name = `Bar $' $& "Ett" <två>`
+    const html = builtHtml({ domain: 'example.se' })
+    booqy.name = 'Kök & Bar'
+    const page = /<title>([^<]*)<\/title>/.exec(html)![1]
+    const title = page === 'Restaurang' ? "Bar $' $&amp; &quot;Ett&quot; &lt;två>" : page
+    expect(html).toContain(`<meta property="og:title" content="${title}" />`)
+    expect(count(html, '</title>')).toBe(1)
   })
 
   it('pekar inte på en bild som inte finns', () => {

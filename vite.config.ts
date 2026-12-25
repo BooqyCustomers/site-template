@@ -103,7 +103,8 @@ export default defineConfig(({ mode }) => {
             ...(image ? [`<meta property="og:image" content="https://${ownDomain}/${image}" />`] : []),
             `<meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}" />`,
           ]
-          return html.replace('</title>', `</title>\n    ${tags.join('\n    ')}`)
+          // Funktion, inte sträng: ett namn med $ får inte tolkas som ett ersättningsmönster.
+          return html.replace('</title>', () => `</title>\n    ${tags.join('\n    ')}`)
         },
       },
       {
