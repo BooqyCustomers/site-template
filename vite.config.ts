@@ -1,5 +1,5 @@
 /// <reference types="vitest/config" />
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -15,13 +15,22 @@ type EnvironmentConfig = {
   menuImageBaseUrl?: string
   domain?: string
 }
-type BooqyJson = { slug?: string; environments?: Record<string, EnvironmentConfig> }
+type BooqyJson = { slug?: string; name?: string; environments?: Record<string, EnvironmentConfig> }
 
 function readBooqyJson(): BooqyJson {
   try {
     return JSON.parse(readFileSync(new URL('./booqy.json', import.meta.url), 'utf8')) as BooqyJson
   } catch {
     return {}
+  }
+}
+
+// Origin för en riktig https-adress, annars tomt.
+function httpsOrigin(url: string): string {
+  try {
+    return /^https:\/\//.test(url) ? new URL(url).origin : ''
+  } catch {
+    return ''
   }
 }
 
@@ -51,13 +60,16 @@ export default defineConfig(({ mode }) => {
         // CSP:ns connect-src får API:ts origin från bygget.
         name: 'csp-api-origin',
         transformIndexHtml(html) {
-          let origin = 'https://*.execute-api.eu-north-1.amazonaws.com'
-          try {
-            if (/^https:\/\//.test(apiTarget)) origin = new URL(apiTarget).origin
-          } catch {
-            // ogiltig URL - behåll standardvärdet
-          }
-          return html.replaceAll('%API_ORIGIN%', origin)
+          const api = httpsOrigin(apiTarget)
+          const images = httpsOrigin(menuImageBaseUrl)
+          // Anslutningarna öppnas redan medan skripten hämtas: API:t anropas med
+          // CORS (crossorigin), bilderna hämtas av vanliga <img>.
+          const links =
+            (api ? `<link rel="preconnect" href="${api}" crossorigin />\n    ` : '') +
+            (images ? `<link rel="preconnect" href="${images}" />\n    ` : '')
+          return html
+            .replaceAll('%API_ORIGIN%', api || 'https://*.execute-api.eu-north-1.amazonaws.com')
+            .replace('<title>', `${links}<title>`)
         },
       },
       {
@@ -68,6 +80,30 @@ export default defineConfig(({ mode }) => {
         transformIndexHtml(html) {
           const sha = process.env.GITHUB_SHA ?? 'local'
           return html.replace('</title>', `</title>\n    <meta name="booqy-build" content="${sha}" />`)
+        },
+      },
+      {
+        // Länkförhandsvisningar (iMessage, Facebook m.fl.) kör inga skript:
+        // taggarna står i HTML:en, bara när restaurangen har en egen domän.
+        // Bilden är restaurangens egen, public/og.jpg eller og.png (ca 1200x630).
+        name: 'link-preview',
+        transformIndexHtml(html) {
+          if (!ownDomain) return html
+          const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+          const pageTitle = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? ''
+          const title = pageTitle === 'Restaurang' && booqy.name ? escape(booqy.name) : pageTitle
+          const description =
+            /<meta name="description" content="([^"]*)"/.exec(html)?.[1] ?? `${title} - boka bord och beställ hos oss.`
+          const image = ['og.jpg', 'og.png'].find((f) => existsSync(new URL(`./public/${f}`, import.meta.url)))
+          const tags = [
+            '<meta property="og:type" content="website" />',
+            `<meta property="og:title" content="${title}" />`,
+            `<meta property="og:description" content="${description}" />`,
+            `<meta property="og:url" content="https://${ownDomain}/" />`,
+            ...(image ? [`<meta property="og:image" content="https://${ownDomain}/${image}" />`] : []),
+            `<meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}" />`,
+          ]
+          return html.replace('</title>', `</title>\n    ${tags.join('\n    ')}`)
         },
       },
       {
