@@ -2,8 +2,9 @@
 
 This file is read automatically by Claude Code. Keep it current: when you finish a task, update "State of this repo" (date, what changed, what is left) in the same commit.
 
-## State of this repo (updated 2026-11-27)
+## State of this repo (updated 2026-12-25)
 
+- 2026-12-25: `/ko` is registered whenever the plan has the queue, not only with `publicJoin` (the guest's SMS link `/ko#<token>`; `src/App.tsx`, test in `src/App.test.tsx`). Released together with site-kit 0.17.0: with an older kit the page still says there is no queue.
 - This is `site-template`: every new customer repo `site-<slug>` (BooqyCustomers and BooqyCustomersDev) is created from it, including this file. A new copy should replace this section with its own state (slug, dev and prod URLs, what is built, what is left).
 - Uses site-kit 0.6.1 (`package.json`). No temporary overrides or bridges left (see "Temporary overrides to remove later").
 - `main` has 2 merge commits that `dev` lacks (PR #1 and #2 merges) and `dev` is ahead of it. The next `dev` -> `main` PR settles it; do not rewrite either branch.
