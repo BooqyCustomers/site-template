@@ -33,18 +33,18 @@ const TicketReceive = lazy(sitePages.biljettTaEmot)
  * presentkort, kö, evenemang, juridik) kommer från
  * @bookingsystemadvancedorg/site-kit; den här appen är layouten, sidorna och
  * looken. Menyn är startsida; okända sökvägar skickas dit. Varje flöde finns
- * bara med funktionen i planen (kö dessutom bara när platsen tar emot kö på
- * sajten). En gammal QR-kod från ett bord (/bestall?bord=...) visar alltid
+ * bara med funktionen i planen. En gammal QR-kod från ett bord (/bestall?bord=...) visar alltid
  * "Beställ och betala i kassan". Gästens sidor för en gjord
  * bokning/beställning/cateringförfrågan (länkar i sms och mejl) finns alltid.
  */
 function App() {
-  const { config, location } = useSite()
+  const { config } = useSite()
   const reservations = config.tenant.features.reservations
   const ordering = config.tenant.features.ordering
   const catering = config.tenant.features.catering
   const giftCards = config.tenant.features.giftCards
-  const queue = config.tenant.features.waitlist && location.waitlist?.publicJoin
+  // /ko finns när kön ingår i planen: länken i sms:et gäller även utan kö från hemsidan.
+  const queue = config.tenant.features.waitlist
   const events = config.tenant.features.events
   return (
     <Routes>

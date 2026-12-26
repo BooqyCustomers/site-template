@@ -68,6 +68,24 @@ describe('App on SiteProvider', () => {
     expect(screen.getAllByRole('link', { name: 'Evenemang' }).length).toBeGreaterThan(0)
   })
 
+  it('routes /ko whenever the plan has the queue: the SMS link works without sign-ups from the site', async () => {
+    window.history.replaceState(null, '', '/?restaurang=testkrogen')
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      url.includes('/site-config')
+        ? json(siteConfig({ features: { waitlist: true } }))
+        : json({ items: [] })))
+
+    render(
+      <MemoryRouter initialEntries={['/ko']}>
+        <SiteProvider>
+          <App />
+        </SiteProvider>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Kö' }, { timeout: 5000 })).toBeInTheDocument()
+  })
+
   it('an unknown or suspended restaurant shows a neutral page, nothing else', async () => {
     window.history.replaceState(null, '', '/?restaurang=nobody')
     vi.stubGlobal('fetch', vi.fn(async () => json({ error: 'not found' }, 404)))
