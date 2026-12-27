@@ -1,4 +1,4 @@
-import { expect, test, type Response } from '@playwright/test'
+import { expect, test, type Page, type Response } from '@playwright/test'
 import { apiGet, guestPost, MARKER, TEST_NAME, testEmail, testPhone } from '../lib/api'
 import { internalLinks, open, settle, sitePaths, watchErrors } from '../lib/pages'
 import { CONFIGURED, NOT_CONFIGURED, SITE_URL, siteConfig } from '../lib/site'
@@ -75,6 +75,12 @@ test('header navigation reaches every page', async ({ page }) => {
   }
 })
 
+/** A site with a cookie box: answer it (decline) as a guest would, so it does not lie over the flow's buttons. */
+async function answerCookies(page: Page) {
+  const decline = page.getByRole('region', { name: 'Cookies' }).getByRole('button', { name: 'Avböj' })
+  if (await decline.isVisible()) await decline.click()
+}
+
 test('book a table end to end', async ({ page }) => {
   test.skip(!cfg?.tenant.features.reservations, 'bookings are not in the plan')
   const errors = watchErrors(page)
@@ -88,29 +94,48 @@ test('book a table end to end', async ({ page }) => {
   })
   try {
     await open(page, '/boka-bord')
+    await answerCookies(page)
     const main = page.locator('main')
-    // Day after tomorrow, the latest time (clear of today's cut-offs), the first free table.
-    await main.getByRole('group', { name: /datum/i }).getByRole('button').nth(2).click()
+    // Two or three days ahead, the latest time (clear of today's cut-offs). The phone and the
+    // desktop run take different days: they run at the same time and a held table is taken.
+    await main.getByRole('group', { name: /datum/i }).getByRole('button').nth((page.viewportSize()?.width ?? 1440) < 768 ? 3 : 2).click()
     const times = main.getByRole('group', { name: 'Välj tid' }).getByRole('button')
     await expect(times.first()).toBeVisible()
     await times.last().click()
+    // A table is already suggested; the guest picks another free one (tapping the
+    // suggested one again would clear it).
+    // On narrow screens the list and plan open with "Välj bord själv".
+    await expect(main.locator('.summary-kicker', { hasText: 'Ditt val' })).toBeVisible()
     const free = main.getByRole('group', { name: 'Lediga bord' }).getByRole('button')
+    if (!(await free.first().isVisible())) await main.getByRole('button', { name: /Välj bord själv/ }).first().click()
     await expect(free.first()).toBeVisible()
-    await free.first().click()
-    await main.getByRole('button', { name: 'Bekräfta bord' }).click()
+    await free.and(page.locator(':not(.active)')).first().click()
+    await main.getByRole('button', { name: /^Fortsätt med bord/ }).click()
     // The table is held while the guest fills in the form.
     await expect(main.getByRole('timer')).toBeVisible()
     await main.getByRole('textbox', { name: 'Namn' }).fill(TEST_NAME)
     await main.getByRole('textbox', { name: 'E-post' }).fill(testEmail('flow'))
     await main.getByRole('textbox', { name: 'Telefon' }).fill(testPhone())
     await main.getByRole('textbox', { name: /Meddelande/ }).fill(MARKER)
-    // Without the terms the booking can't be sent.
-    await main.getByRole('button', { name: 'Boka bordet' }).click()
-    await expect(main.getByRole('list', { name: /steg 4 av 5/ })).toBeVisible()
+    // Without the terms the booking can't be sent. With a card guarantee the
+    // button leads to the card step and there is one step more.
+    const send = main.getByRole('button', { name: /^(Boka bordet|Fortsätt till kortgaranti)$/ })
+    const card = (await send.textContent())?.includes('kortgaranti')
+    const total = card ? 6 : 5
+    await send.click()
+    await expect(main.getByRole('list', { name: `Bokning: steg 4 av ${total}` })).toBeVisible()
+    await expect(main.getByText(/måste godkänna|godkänn/i).first()).toBeVisible()
     await main.getByRole('checkbox', { name: /bokningsvillkoren/ }).check()
-    await main.getByRole('button', { name: 'Boka bordet' }).click()
-    await expect(main.getByRole('list', { name: /steg 5 av 5/ })).toBeVisible({ timeout: 20_000 })
-    await expect(main.getByText(/bokat|bokningen är|välkommen/i).first()).toBeVisible()
+    await send.click()
+    await expect(main.getByRole('list', { name: `Bokning: steg 5 av ${total}` })).toBeVisible({ timeout: 20_000 })
+    if (card) {
+      // Stripe's card form; no card is entered here (api.spec takes the card step through).
+      await expect(main.getByRole('heading', { name: 'Kortgaranti' })).toBeVisible()
+      await expect(page.locator('iframe[name^="__privateStripeFrame"]:visible').first()).toBeVisible({ timeout: 30_000 })
+      await expect(main.getByRole('button', { name: 'Spara kortet och boka' })).toBeVisible()
+    } else {
+      await expect(main.getByText(/bokat|bokningen är|välkommen/i).first()).toBeVisible()
+    }
     expect(errors()).toEqual([])
   } finally {
     const booking = real as { locationId: string; reservationId: string; token: string } | null
@@ -132,8 +157,9 @@ test('order for pickup', async ({ page }) => {
   const main = page.locator('main')
   await expect(main.getByRole('heading', { level: 1 })).toContainText(/Beställ/)
   const state = await apiGet(page.request, `/locations/${cfg!.locations[0].locationId}/ordering`)
-  const open_ = state.ok() && ((await state.json()) as { open?: boolean }).open
-  if (!open_) {
+  // Closed right now with later pickup times is still orderable ("Beställ nu och hämta från ...").
+  const ordering = state.ok() ? ((await state.json()) as { open?: boolean; pickupTimes?: string[] }) : null
+  if (!ordering?.open && !ordering?.pickupTimes?.length) {
     // Closed or not set up: the guest is told so, with a way to reach the restaurant.
     await expect(main.getByText(/stängt|inte|kunde inte|ring/i).first()).toBeVisible()
     test.info().annotations.push({ type: 'ordering closed', description: `ordering answers ${state.status()} (closed or not set up): the guest message is checked` })
