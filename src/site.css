@@ -582,6 +582,7 @@
 }
 
 .home-hero-address {
+  flex-basis: 100%; /* always a line of its own: no separator that can end up first */
   font-weight: 450;
   color: color-mix(in srgb, currentColor 80%, transparent);
 }

@@ -23,7 +23,7 @@ export default function MenyPage() {
           <p className={`home-hero-status${status.open ? ' is-open' : ''}`}>
             <span className="open-chip-dot" aria-hidden="true" />
             {status.text}
-            {location.address ? <span className="home-hero-address" translate="no"> · {location.address}</span> : null}
+            {location.address ? <span className="home-hero-address" translate="no">{location.address}</span> : null}
           </p>
           {(canOrder || canBook) && (
             <div className="home-hero-actions">
